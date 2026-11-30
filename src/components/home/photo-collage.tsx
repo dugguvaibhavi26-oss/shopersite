@@ -11,6 +11,8 @@ export const COLLAGE_IMAGES = [
 ];
 
 const DURATIONS = [95, 110, 100, 120, 105, 115];
+/** Photos per column: enough to fill the tilted column on any screen; more only adds downloads. */
+const PER_COLUMN = 6;
 
 function CollageColumn({
   images,
@@ -37,7 +39,10 @@ function CollageColumn({
             src={src}
             alt=""
             loading="lazy"
-            className={cn("w-full aspect-[3/4] object-cover rounded-[11px]", imgClassName)}
+            decoding="async"
+            width={300}
+            height={400}
+            className={cn("w-full h-auto aspect-[3/4] object-cover rounded-[11px]", imgClassName)}
           />
         ))}
       </div>
@@ -64,7 +69,7 @@ export function PhotoCollage({
   const source = [...COLLAGE_IMAGES.slice(offset), ...COLLAGE_IMAGES.slice(0, offset)];
   const cols = Array.from({ length: columns }, (_, c) => {
     const imgs = source.filter((_, i) => i % columns === c);
-    return imgs.length >= 3 ? imgs : [...imgs, ...source.slice(c, c + 3)];
+    return (imgs.length >= 3 ? imgs : [...imgs, ...source.slice(c, c + 3)]).slice(0, PER_COLUMN);
   });
   return (
     <div aria-hidden className={cn("flex gap-4 rotate-[-8deg]", className)}>
@@ -101,6 +106,9 @@ export function PhotoStrip({
             src={src}
             alt=""
             loading="lazy"
+            decoding="async"
+            width={128}
+            height={160}
             className={cn("h-40 w-32 object-cover rounded-[11px] shrink-0", imgClassName)}
           />
         ))}

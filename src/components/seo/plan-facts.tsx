@@ -10,7 +10,7 @@ const r = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN
 export function planPriceText(id: "free" | "starter" | "pro"): string {
   const p = PLATFORM_PLANS[id];
   if (!p.priceMonthly) return "₹0, free forever, no card needed";
-  const trial = p.trialDays ? `${trialLength(p.trialDays)} free trial, then ` : "";
+  const trial = p.trialDays ? `Free for ${trialLength(p.trialDays)}, then ` : "";
   if (p.introPriceMonthly && p.introMonths) return `${trial}${r(p.introPriceMonthly)} a month for the first ${p.introMonths} months, then ${r(p.priceMonthly)} a month`;
   return `${trial}${r(p.priceMonthly)} a month`;
 }
