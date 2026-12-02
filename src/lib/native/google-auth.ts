@@ -60,7 +60,13 @@ export async function signInWithGoogleNative(auth: Auth): Promise<UserCredential
       // Same code the website uses when the Google popup is closed, so the pages stay quiet.
       throw new NativeGoogleSignInError("auth/popup-closed-by-user", "Google sign-in was cancelled.");
     }
-    throw err;
+    // The plugin's own message is written for developers (OAuth clients, SHA-1, Logcat). Keep it in
+    // the log for us and show the seller something they can act on.
+    console.error("[google-auth] native sign-in failed", code, err);
+    throw new NativeGoogleSignInError(
+      "app/google-failed",
+      "Google sign-in didn't work on this phone. Please try again, or log in with your email and password."
+    );
   }
 
   if (!idToken) {
