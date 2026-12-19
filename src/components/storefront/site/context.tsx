@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import type { OrderItemData, ProductData, StoreData, CategoryData } from "@/lib/store-service";
-import { canEditTheme } from "@/lib/theme-pricing";
+import { canEditTheme, canUseTheme } from "@/lib/theme-pricing";
 import { captureShopTestPass } from "@/lib/payments/client";
-import { resolveSiteContent, SITE_THEME_STYLE, toSiteTheme, type SiteContent, type SiteThemeSlug } from "@/lib/site-content";
+import { resolveSiteContent, resolveSitePhotos, SITE_THEME_STYLE, toSiteTheme, type SiteContent, type SiteThemeSlug } from "@/lib/site-content";
 
 /** One line in the bag. `key` keeps the same product in two sizes apart. */
 export interface BagLine extends OrderItemData {
@@ -139,10 +139,12 @@ export function SiteProvider({
     if (!demo && !editing) captureShopTestPass();
   }, [demo, editing]);
 
-  // Edits show on plans with the theme editor, and on a theme the shop bought; otherwise the theme as it comes
+  // Edits show on plans with the theme editor, and on a theme the shop bought; on Free only the changed photos do
   const content = React.useMemo(() => {
-    const saved = draft ?? (canEditTheme(store, theme) ? store.themeContent?.[theme] : undefined);
-    return resolveSiteContent(saved, theme, store.name);
+    if (draft) return resolveSiteContent(draft, theme, store.name);
+    const saved = store.themeContent?.[theme];
+    if (canEditTheme(store, theme)) return resolveSiteContent(saved, theme, store.name);
+    return resolveSitePhotos(canUseTheme(store, theme) ? saved : undefined, theme, store.name);
   }, [draft, theme, store]);
 
   const href = React.useCallback(

@@ -57,6 +57,8 @@ import {
   fontStack,
   getDefaultSiteContent,
   resolveSiteContent,
+  resolveSitePhotos,
+  savePhotos,
   themeOptionFields,
   themeOptionDefaults,
   type SiteContent,
@@ -159,20 +161,23 @@ function ThemeEditor() {
   // the theme being edited: ?theme=, or the shop's live theme
   const themeSlug = themeKeyOf(search.get("theme") || store?.activeThemeSlug);
 
+  // Free plan: only the Media section (change the theme's photos); Growth and Pro get the full editor
+  const mediaOnly = !!store && !canEditTheme(store, themeSlug) && canUseTheme(store, themeSlug);
+
   // start from the saved content once the shop has loaded, and again when switching theme
   const loadedFor = useRef("");
   useEffect(() => {
     if (!store) return;
-    const key = `${store.subdomain}:${themeSlug}`;
+    const key = `${store.subdomain}:${themeSlug}:${mediaOnly ? "photos" : "all"}`;
     if (loadedFor.current === key) return;
     loadedFor.current = key;
-    const resolved = resolveSiteContent(store.themeContent?.[themeSlug], themeSlug, store.name);
+    const resolved = (mediaOnly ? resolveSitePhotos : resolveSiteContent)(store.themeContent?.[themeSlug], themeSlug, store.name);
     setContent(resolved);
     setSavedJson(JSON.stringify(resolved));
     setSelection(null);
     setUsedFields({});
     setProbe(null);
-  }, [store, themeSlug]);
+  }, [store, themeSlug, mediaOnly]);
 
   const dirty = !!content && JSON.stringify(content) !== savedJson;
 
@@ -187,8 +192,6 @@ function ThemeEditor() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  // Free plan: only the Media section (change the theme's photos); Growth and Pro get the full editor
-  const mediaOnly = !!store && !canEditTheme(store, themeSlug) && canUseTheme(store, themeSlug);
   const mediaOnlyRef = useRef(mediaOnly);
   mediaOnlyRef.current = mediaOnly;
   useEffect(() => {
@@ -319,8 +322,9 @@ function ThemeEditor() {
   const save = () => {
     setSaving(true);
     try {
+      const toSave = mediaOnly ? savePhotos(store.themeContent?.[themeSlug], content, themeSlug, store.name) : content;
       storeService.updateStore(store.subdomain, {
-        themeContent: { ...(store.themeContent || {}), [themeSlug]: JSON.parse(JSON.stringify(content)) },
+        themeContent: { ...(store.themeContent || {}), [themeSlug]: JSON.parse(JSON.stringify(toSave)) },
       });
       setSavedJson(JSON.stringify(content));
       setJustSaved(true);

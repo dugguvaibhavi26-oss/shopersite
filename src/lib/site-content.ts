@@ -2,7 +2,7 @@
  * Editable content of the storefront themes: homepage sections (text, photos, links), header,
  * footer, info pages, text style and colours. Every theme uses the same sections and editor
  * (/dashboard/editor); a theme decides its own look (header style, card corners) and its
- * starting content. Sellers on Growth and Pro edit it; Free shops always show the defaults.
+ * starting content. Sellers on Growth and Pro edit it all; Free shops change only the photos.
  * Saved per store and theme in `store.themeContent[<theme slug>]`.
  */
 
@@ -7219,6 +7219,51 @@ export function resolveSiteContent(saved: unknown, theme: string = "mono-studio"
     pages,
     options: cleanThemeOptions(theme, saved.options),
   };
+}
+
+/** The photos a seller can change in a section (not the ones that are part of the theme's look). */
+const photoKeys = (type: SiteSectionType) => SITE_SECTION_TYPES[type].fields.filter((f) => f.kind === "image" && !f.design).map((f) => f.key);
+
+/**
+ * What a shop without the full editor (Free) shows: the theme as it comes, with the shop's own photos in it.
+ * Saved words, colours and section changes are left out.
+ */
+export function resolveSitePhotos(saved: unknown, theme: string = "mono-studio", storeName?: string): SiteContent {
+  const base = getDefaultSiteContent(theme, storeName);
+  const own = resolveSiteContent(saved, theme, storeName).sections;
+  return {
+    ...resolveSiteContent(undefined, theme, storeName),
+    sections: base.sections.map((s) => {
+      const mine = own.find((o) => o.id === s.id && o.type === s.type);
+      if (!mine) return s;
+      const settings = { ...s.settings };
+      for (const k of photoKeys(s.type)) if (typeof mine.settings[k] === "string") settings[k] = mine.settings[k];
+      return { ...s, settings };
+    }),
+  };
+}
+
+/**
+ * What to save after a photos-only edit: the new photos put into the saved content, so words and sections a shop
+ * wrote on a paid plan are still there if it upgrades again.
+ */
+export function savePhotos(saved: unknown, edited: SiteContent, theme: string = "mono-studio", storeName?: string): SiteContent {
+  const full = resolveSiteContent(saved, theme, storeName);
+  const defaults = getDefaultSiteContent(theme, storeName).sections;
+  const sections = full.sections.map((s) => {
+    const from = edited.sections.find((e) => e.id === s.id && e.type === s.type);
+    if (!from) return s;
+    const settings = { ...s.settings };
+    for (const k of photoKeys(s.type)) if (typeof from.settings[k] === "string") settings[k] = from.settings[k];
+    return { ...s, settings };
+  });
+  // a section the shop removed earlier shows again on Free: keep its new photo, hidden in the full editor
+  for (const e of edited.sections) {
+    if (full.sections.some((s) => s.id === e.id)) continue;
+    const def = defaults.find((d) => d.id === e.id && d.type === e.type);
+    if (def && photoKeys(e.type).some((k) => e.settings[k] !== def.settings[k])) sections.push({ ...e, hidden: true });
+  }
+  return { ...full, sections };
 }
 
 /** Section heading size as a multiplier for --m-hs. */
