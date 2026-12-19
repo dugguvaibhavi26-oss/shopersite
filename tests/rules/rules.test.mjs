@@ -96,12 +96,43 @@ await check("fake admin (unverified email) can't change a plan", "DENY", () => u
 await check("owner can't delete their shop record", "DENY", () => deleteDoc(doc(owner(), "stores/lume")));
 await check("admin can delete a shop", "ALLOW", () => deleteDoc(doc(admin(), "stores/lume")));
 
+// plan limits: the live theme and the number of products
+const items = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
+const preset = (data, fn, access) => async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), "stores/lume"), data);
+    if (access) await setDoc(doc(ctx.firestore(), "platform_settings/plan_access"), access);
+  });
+  return fn();
+};
+const setProducts = (n) => () => updateDoc(doc(owner(), "stores/lume"), { products: items(n) });
+const FUTURE = "2099-01-01T00:00:00.000Z";
+const PAST = "2020-01-01T00:00:00.000Z";
+await check("owner can't switch to a paid theme directly", "DENY", () => updateDoc(doc(owner(), "stores/lume"), { activeThemeSlug: "theme20" }));
+await check("owner can't rewrite which themes came with the plan", "DENY", () => updateDoc(doc(owner(), "stores/lume"), { planThemes: [] }));
+await check("Free shop can have 75 products", "ALLOW", setProducts(75));
+await check("Free shop can't have 76 products", "DENY", setProducts(76));
+await check("Growth shop can have 200 products", "ALLOW", preset({ planId: "starter", planPaidUntil: FUTURE }, setProducts(200)));
+await check("Growth shop can't have 201 products", "DENY", preset({ planId: "starter", planPaidUntil: FUTURE }, setProducts(201)));
+await check("Pro shop can have 500 products", "ALLOW", preset({ planId: "pro", planPaidUntil: FUTURE }, setProducts(500)));
+await check("Pro with no end date counts as paid", "ALLOW", preset({ planId: "pro" }, setProducts(500)));
+await check("ended Pro shop can't go past the Free limit", "DENY", preset({ planId: "pro", planPaidUntil: PAST }, setProducts(76)));
+await check("ended Pro shop can still edit its 300 products", "ALLOW", preset({ planId: "pro", planPaidUntil: PAST, products: items(300) }, () => updateDoc(doc(owner(), "stores/lume"), { products: items(300).map((p) => ({ ...p, price: 5 })) })));
+await check("ended Pro shop can remove products", "ALLOW", preset({ planId: "pro", planPaidUntil: PAST, products: items(300) }, setProducts(299)));
+await check("the admin's own product limit is used", "ALLOW", preset({}, setProducts(90), { plans: { free: { maxProducts: 100 } } }));
+await check("the admin's own product limit is enforced", "DENY", preset({}, setProducts(101), { plans: { free: { maxProducts: 100 } } }));
+await check("owner can edit other details without touching products", "ALLOW", preset({ planId: "pro", planPaidUntil: PAST, products: items(300) }, () => updateDoc(doc(owner(), "stores/lume"), { name: "New name" })));
+
 // creating a shop
 const fresh = { ...store, id: "store-new", subdomain: "newshop" };
 await check("seller creates a Free shop", "ALLOW", () => setDoc(doc(owner(), "stores/newshop"), fresh));
 await check("can't create a shop already on Pro", "DENY", () => setDoc(doc(owner(), "stores/newshop"), { ...fresh, planId: "pro" }));
 await check("can't create a shop owned by someone else", "DENY", () => setDoc(doc(stranger(), "stores/newshop"), fresh));
 await check("can't create a shop with paid themes", "DENY", () => setDoc(doc(owner(), "stores/newshop"), { ...fresh, ownedThemes: ["luxe"] }));
+await check("seller creates a shop on the Free theme", "ALLOW", () => setDoc(doc(owner(), "stores/newshop"), { ...fresh, activeThemeSlug: "classic-bloom" }));
+await check("can't create a shop already on a paid theme", "DENY", () => setDoc(doc(owner(), "stores/newshop"), { ...fresh, activeThemeSlug: "theme20" }));
+await check("can't create a shop past the Free product limit", "DENY", () => setDoc(doc(owner(), "stores/newshop"), { ...fresh, products: items(76) }));
+await check("can't create a shop with someone's domain", "DENY", () => setDoc(doc(owner(), "stores/newshop"), { ...fresh, customDomain: "www.brand.com" }));
 await check("can't take over an existing shop by 'creating' it", "DENY", () => setDoc(doc(stranger(), "stores/lume"), { ...store, ownerId: "attacker" }));
 await check("visitor can't create a shop", "DENY", () => setDoc(doc(visitor(), "stores/newshop"), fresh));
 await check("can't take a reserved web address", "DENY", () => setDoc(doc(owner(), "stores/admin"), { ...fresh, subdomain: "admin" }));

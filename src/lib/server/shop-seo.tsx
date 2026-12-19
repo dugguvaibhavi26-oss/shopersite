@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { siteConfig } from "@/lib/config/site";
 import type { CategoryData, ProductData, StoreData } from "@/lib/store-service";
+import { planHas } from "@/lib/plans";
 import { getStoreDoc } from "./firebase-admin";
 
 /**
@@ -20,9 +21,9 @@ export const shopForSeo = cache(async (subdomain: string): Promise<StoreData | n
   }
 });
 
-/** The one address search engines should use for a shop: its own domain if connected, else its shopersite.in address. */
-export function shopOrigin(store: Pick<StoreData, "subdomain" | "customDomain">): string {
-  return store.customDomain ? `https://${store.customDomain}` : `https://${store.subdomain}.${siteConfig.domain}`;
+/** The one address search engines should use for a shop: its own domain if connected and still in its plan, else its shopersite.in address. */
+export function shopOrigin(store: Pick<StoreData, "subdomain" | "customDomain"> & { planId?: string }): string {
+  return store.customDomain && planHas(store.planId, "customDomain") ? `https://${store.customDomain}` : `https://${store.subdomain}.${siteConfig.domain}`;
 }
 
 /** Shops that are not open to the public stay out of search results. */

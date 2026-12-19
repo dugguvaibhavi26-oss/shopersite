@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { applyPlanDetails, BILLING_CYCLES, calculatePlanPrice, PLATFORM_PLANS, type BillingCycle } from "../plans";
 import { registerCustomThemes, type CustomThemeDef } from "../site-content";
 import { getTheme } from "../themes";
-import { applyThemePricing, getThemePrice, THEME_SALES } from "../theme-pricing";
+import { applyThemePricing, canUseTheme, getThemePrice, THEME_SALES, themeSwitchUpdate } from "../theme-pricing";
 import { siteConfig } from "../config/site";
 import { isValidUpiId, type PlatformPayment, type StoreData, type SubscriptionRequest, type ThemePurchase } from "../store-service";
 import { ApiError } from "./api-error";
@@ -128,6 +128,23 @@ export async function themeQuote(themeSlug: string) {
   const amount = getThemePrice(themeSlug);
   if (!amount) throw new ApiError(400, `${theme.name} is free.`);
   return { theme, amount, payee: await platformPayee() };
+}
+
+/** Makes a theme live, if the shop's plan (or an earlier purchase) includes it. Browsers can't write this themselves. */
+export async function switchTheme(subdomain: string, themeSlug: string): Promise<{ activeThemeSlug: string; planThemes: string[] }> {
+  await loadPlatformPricing();
+  const theme = getTheme(themeSlug);
+  if (!theme || theme.slug !== themeSlug) throw new ApiError(404, "Theme not found.");
+  return adminDb().runTransaction(async (tx) => {
+    const store = await readStoreTx(tx, subdomain);
+    if (!store) throw new ApiError(404, "Store not found.");
+    // already live: nothing to change (and a shop on a theme from before it was locked keeps it)
+    if (store.activeThemeSlug === themeSlug) return { activeThemeSlug: themeSlug, planThemes: store.planThemes || [] };
+    if (!canUseTheme(store, themeSlug)) throw new ApiError(403, `${theme.name} isn't included in your plan. Upgrade to use it.`);
+    const update = themeSwitchUpdate(store, themeSlug);
+    writeStoreTx(tx, store.subdomain, update);
+    return update;
+  });
 }
 
 export async function requestTheme(subdomain: string, input: { themeSlug: string; utr: string }): Promise<ThemePurchase> {

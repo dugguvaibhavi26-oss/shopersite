@@ -142,6 +142,16 @@ export function canUseTheme(store: ThemeUser, slug: string, now = Date.now()): b
   return store.activeThemeSlug === slug && !store.planThemes?.includes(slug);
 }
 
+/**
+ * What to save when a shop makes a theme live. A theme picked through the plan (not free, not bought) is
+ * remembered in planThemes, so it locks again if the plan lapses. Used by the dashboard and the server.
+ */
+export function themeSwitchUpdate(store: ThemeUser, slug: string): { activeThemeSlug: string; planThemes: string[] } {
+  const viaPlan = getThemePrice(slug) > 0 && !ownsTheme(store, slug);
+  const others = (store.planThemes || []).filter((t) => t !== slug);
+  return { activeThemeSlug: slug, planThemes: viaPlan ? [...others, slug] : others };
+}
+
 /** Whether the shop can change this theme's words, photos, sections and colours in the website editor. */
 export function canEditTheme(store: ThemeUser, slug: string, now = Date.now()): boolean {
   if (ownsTheme(store, slug)) return true;

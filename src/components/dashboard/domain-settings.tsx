@@ -128,6 +128,15 @@ export function DomainSettings({ store, onUpgrade }: { store: StoreData; onUpgra
     <div className="space-y-4">
       {current}
 
+      {!isPro && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span className="min-w-0 flex-1">Your own domain is part of Pro. Until you renew, {store.customDomain} sends buyers to {getStoreDomain(store.subdomain)}.</span>
+          <button type="button" onClick={onUpgrade} style={{ minHeight: 0 }} className="h-9 rounded-lg bg-neutral-950 px-3 text-sm font-semibold text-white">
+            See the Pro plan
+          </button>
+        </div>
+      )}
+
       {error && <p className="reveal-in rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
       {!status ? (
@@ -162,7 +171,7 @@ export function DomainSettings({ store, onUpgrade }: { store: StoreData; onUpgra
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-semibold">{status.domain}</p>
               <p className={`text-sm ${status.live ? "text-emerald-700" : "text-amber-700"}`}>
-                {status.live ? "Connected. Your store opens on this domain." : "Waiting for your DNS change. This can take from a few minutes up to 24 hours."}
+                {status.live ? isPro ? "Connected. Your store opens on this domain." : "Connected, but paused until you renew Pro." : "Waiting for your DNS change. This can take from a few minutes up to 24 hours."}
               </p>
             </div>
             <button type="button" onClick={refresh} disabled={checking} style={{ minHeight: 0 }} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-sm hover:border-neutral-900 disabled:opacity-50">

@@ -12,7 +12,7 @@ export function createFakeFirestore() {
       collection: (name: string) => collectionRef(`${path}/${name}`),
       async get() {
         const d = docs.get(path);
-        return { exists: d !== undefined, id: path.split("/").pop(), data: () => clone(d) };
+        return { exists: d !== undefined, id: path.split("/").pop(), data: () => clone(d), get: (k: string) => clone(d?.[k]) };
       },
       async set(v: Doc, opts?: { merge?: boolean }) {
         docs.set(path, opts?.merge ? { ...(docs.get(path) || {}), ...clone(v) } : clone(v));

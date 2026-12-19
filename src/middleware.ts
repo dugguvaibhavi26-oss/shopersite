@@ -32,22 +32,28 @@ function isPlatformHost(hostname: string): boolean {
   );
 }
 
-// custom domain → store, remembered for a couple of minutes per server instance
-const domainCache = new Map<string, { sub: string | null; until: number }>();
+/** The shop on a custom domain; `ended` when its plan no longer includes having one. */
+type DomainShop = { sub: string; ended: boolean };
 
-async function storeForCustomDomain(req: NextRequest, hostname: string): Promise<string | null> {
+// custom domain → store, remembered for a couple of minutes per server instance
+const domainCache = new Map<string, { shop: DomainShop | null; until: number }>();
+
+async function storeForCustomDomain(req: NextRequest, hostname: string): Promise<DomainShop | null> {
   const hit = domainCache.get(hostname);
-  if (hit && hit.until > Date.now()) return hit.sub;
-  let sub: string | null = null;
+  if (hit && hit.until > Date.now()) return hit.shop;
+  let shop: DomainShop | null = null;
   try {
     const res = await fetch(new URL(`/api/domains/resolve?host=${encodeURIComponent(hostname)}`, req.nextUrl.origin), { headers: { accept: "application/json" } });
-    if (res.ok) sub = ((await res.json()) as { subdomain?: string | null }).subdomain || null;
+    if (res.ok) {
+      const data = (await res.json()) as { subdomain?: string | null; ended?: boolean };
+      if (data.subdomain) shop = { sub: data.subdomain, ended: data.ended === true };
+    }
   } catch {
     // lookup failed: treat as unknown this time, try again on the next request
     return null;
   }
-  domainCache.set(hostname, { sub, until: Date.now() + (sub ? 120_000 : 30_000) });
-  return sub;
+  domainCache.set(hostname, { shop, until: Date.now() + (shop ? 120_000 : 30_000) });
+  return shop;
 }
 
 export default async function middleware(req: NextRequest) {
@@ -59,7 +65,12 @@ export default async function middleware(req: NextRequest) {
   // domain (www.brand.com). The main domain, www and deployment URLs serve the main app.
   let storeSub = getStoreSubdomainFromHost(hostname);
   const customDomain = !storeSub && !isPlatformHost(bareHost);
-  if (customDomain) storeSub = await storeForCustomDomain(req, bareHost);
+  if (customDomain) {
+    const shop = await storeForCustomDomain(req, bareHost);
+    // the plan with the domain ended: buyers still reach the shop, on its free address
+    if (shop?.ended) return NextResponse.redirect(new URL(`${url.pathname}${url.search}`, `https://${shop.sub}.${siteConfig.domain}`), 307);
+    storeSub = shop?.sub ?? null;
+  }
   const path = url.pathname;
 
   // A shop's own robots.txt and sitemap.xml, so search engines list its pages under its own address

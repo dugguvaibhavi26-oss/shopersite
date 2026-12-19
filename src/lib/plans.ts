@@ -69,7 +69,7 @@ export const PLATFORM_PLANS: Record<string, PlanFeature> = {
     customDomain: true,
     maxBanners: 20,
     description: "Run it like a brand, on your own domain.",
-    features: ["Everything in Growth", "Unlimited products", "All 30 themes", "Your own domain", "Remove Shopersite branding", "Automatic invoices", "Email integration and automatic emails", "AI business insights and the full AI agent", "Advanced SEO"],
+    features: ["Everything in Growth", "Unlimited products", "All 30 themes", "Your own domain", "Remove Shopersite branding", "Automatic invoices", "Email integration and automatic emails", "The full AI agent", "AI business insights (coming soon)", "Advanced SEO (coming soon)"],
   },
 };
 

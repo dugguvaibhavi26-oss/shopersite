@@ -42,6 +42,9 @@ export const OWNER_LOCKED_KEYS = [
   "customDomain",
   // the 5-digit store ID staff sign in with (the server keeps the real list in store_codes)
   "storeCode",
+  // the live theme: switched through /api/store/theme, which checks the plan includes it
+  "activeThemeSlug",
+  "planThemes",
 ] as const;
 
 const PRIVATE = new Set<string>(PRIVATE_STORE_KEYS);

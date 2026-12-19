@@ -1,6 +1,6 @@
 import { BILLING_CYCLES, PLATFORM_PLANS, canAddProduct, canUseCoupons, calculatePlanPrice, type BillingCycle, applyPlanAccess, getDefaultPlanAccess, getAllPlanAccess, applyPlanDetails, getAllPlanDetails, getDefaultPlanDetails, type PlanAccess, type PlanDetails, type PlanId } from "./plans";
 import { getTheme, PLATFORM_THEMES } from "./themes";
-import { applyThemePricing, canUseTheme, FREE_THEME_SLUG, THEME_SALES, formatThemePrice, getThemePlan, getThemePrice, getThemePricingOverrides, MAX_THEME_PRICE, ownsTheme, type ThemePlan } from "./theme-pricing";
+import { applyThemePricing, canUseTheme, FREE_THEME_SLUG, THEME_SALES, formatThemePrice, getThemePlan, getThemePrice, getThemePricingOverrides, MAX_THEME_PRICE, themeSwitchUpdate, type ThemePlan } from "./theme-pricing";
 import { registerCustomThemes, type CustomThemeDef } from "./site-content";
 import { auth, db, storage } from "./firebase";
 import { getStoreDomain, siteConfig } from "./config/site";
@@ -1292,11 +1292,27 @@ class StoreService {
       };
     }
 
-    // a theme picked through the plan (not free, not bought) locks again if the plan lapses
-    const viaPlan = getThemePrice(themeSlug) > 0 && !ownsTheme(store, themeSlug);
-    const planThemes = (store.planThemes || []).filter((t) => t !== themeSlug);
-    this.updateStore(store.subdomain, { activeThemeSlug: themeSlug, planThemes: viaPlan ? [...planThemes, themeSlug] : planThemes });
+    // shown at once here; the server checks the plan again and saves it
+    const before = { activeThemeSlug: store.activeThemeSlug, planThemes: store.planThemes };
+    this.updateStore(store.subdomain, themeSwitchUpdate(store, themeSlug));
+    if (typeof window !== "undefined" && this.publicData[store.subdomain]) void this.saveTheme(store.subdomain, themeSlug, before);
     return { success: true };
+  }
+
+  /** Saves a theme switch through the server; puts the old theme back if it's refused or fails. */
+  private async saveTheme(subdomain: string, themeSlug: string, before: Pick<StoreData, "activeThemeSlug" | "planThemes">) {
+    try {
+      await this.callApi("/api/store/theme", { store: subdomain, themeSlug }, true);
+    } catch (err) {
+      console.warn(`[Theme] "${themeSlug}" not saved for "${subdomain}":`, err);
+      const now = this.stores[subdomain];
+      // another switch may have happened meanwhile
+      if (now && now.activeThemeSlug === themeSlug) {
+        this.stores[subdomain] = { ...now, ...before };
+        this.notify();
+      }
+      window.dispatchEvent(new CustomEvent("shopersite:save-failed", { detail: { subdomain, code: "" } }));
+    }
   }
 
   /** Seller: tells the server they paid for a theme by UPI. It unlocks when an admin approves it. */
