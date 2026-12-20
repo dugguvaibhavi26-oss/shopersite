@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError, handle, rateLimit } from "@/lib/server/api-error";
 import { requireStoreOwner } from "@/lib/server/firebase-admin";
+import { isAppRequest } from "@/lib/native/plan-sales";
 import { readStore } from "@/lib/server/store-data";
 import { aiConfigured, AiUnavailable } from "@/lib/server/assistant/providers";
 import { runAssistant } from "@/lib/server/assistant/run";
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
     const last = parsed.data.messages[parsed.data.messages.length - 1];
     if (last.role !== "user" || !last.content.trim()) throw new ApiError(400, "Type a message.");
     try {
-      const out = await runAssistant(store, uid, parsed.data.messages);
+      const out = await runAssistant(store, uid, parsed.data.messages, { inApp: isAppRequest(req) });
       return Response.json({ ...out, usage: await getUsage(uid, store.planId) });
     } catch (e) {
       if (e instanceof AiUnavailable) throw new ApiError(503, "AI is busy right now. Try again in a minute; simple commands still work.", "ai_busy");

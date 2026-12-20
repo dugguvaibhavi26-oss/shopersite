@@ -2,6 +2,7 @@
 
 import { auth } from "../firebase";
 import { loadRazorpay } from "../payments/client";
+import { canSellPlans } from "../native/plan-sales";
 import { storeService, type StoreData, type SubscriptionRequest } from "../store-service";
 import type { PlanBilling } from "./subscription-core";
 
@@ -49,6 +50,7 @@ export async function startPlanSubscription(
   planId: "starter" | "pro",
   prefill?: { name?: string; email?: string; contact?: string }
 ): Promise<void> {
+  if (!canSellPlans()) throw new BillingError("Plans can't be bought in this app.");
   const { checkout } = await post<{ checkout: { keyId: string; subscriptionId: string; planName: string; description: string } }>("/api/billing/subscribe", { store, planId });
   const Razorpay = await loadRazorpay();
   const paid = await new Promise<{ razorpay_payment_id: string; razorpay_subscription_id?: string; razorpay_signature: string }>((resolve, reject) => {

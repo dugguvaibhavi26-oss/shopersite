@@ -1,4 +1,7 @@
+"use client";
+
 import * as React from "react";
+import { PlanCta } from "@/components/native/plan-cta";
 import { ArrowRight, Lock, type LucideIcon } from "lucide-react";
 
 export interface LockedPerk {
@@ -64,6 +67,7 @@ export function LockedFeature({
           ))}
         </ul>
 
+        <PlanCta className="mt-6 text-center">
         <button
           type="button"
           onClick={onUpgrade}
@@ -81,6 +85,7 @@ export function LockedFeature({
             Compare all plans
           </button>
         )}
+        </PlanCta>
       </div>
     </div>
   );

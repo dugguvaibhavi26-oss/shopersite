@@ -1,5 +1,6 @@
 import "server-only";
 import type { StoreData } from "../../store-service";
+import { APP_PLAN_NOTE } from "../../native/plan-sales";
 import { ApiError } from "../api-error";
 import { chat, type ChatMessage } from "./providers";
 import { ALL_TOOLS, isWrite, makeProposal, runRead, type ClientAction, type DashLink, type Proposal } from "./tools";
@@ -20,7 +21,10 @@ export interface AssistantReply {
 
 const PLAN_NAME: Record<string, string> = { free: "Free", starter: "Growth", pro: "Pro" };
 
-function systemPrompt(store: StoreData): string {
+/** What Roxy says about plans in the Android/iOS app, which doesn't sell them. */
+export const APP_PLANS_GUIDE = `Free: up to 75 products, 1 theme, Cash on Delivery. Growth: more products and themes, the full editor, online payments, coupons, reviews. Pro: no product limit, every theme, own domain, invoices, email and staff. ${APP_PLAN_NOTE}`;
+
+function systemPrompt(store: StoreData, inApp: boolean): string {
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
   return [
     `You are Roxy, the friendly Shopersite assistant inside the seller dashboard of the shop "${store.name}" (${store.subdomain}.shopersite.in). Today is ${today}. The shop is on the ${PLAN_NAME[store.planId] || "Free"} plan.`,
@@ -44,6 +48,7 @@ function systemPrompt(store: StoreData): string {
     "- The seller cannot read code. Your reply must be ordinary sentences only: no code blocks, no backticks, no JSON, no function calls written out. To use a tool, call it through the tool interface; never type the call as text.",
     "- Be proactive: if you notice something that needs attention (payments to check, low stock, a missing policy page), mention it briefly and add a link.",
     "- You only see buyers' first names, never their phone, email or address. If the seller needs contact details, link the Orders or Customers page.",
+    ...(inApp ? [`- The seller is using the phone app. Never state a price, trial or offer for a Shopersite plan, never give a link for buying one, and never tell them to upgrade. If they ask about plans, say: ${APP_PLAN_NOTE}`] : []),
   ].join("\n");
 }
 
@@ -218,10 +223,15 @@ export function cleanReply(raw: string, store: StoreData): { text: string; links
 
 const PLAIN_WORDS = "Write your answer to the seller now in plain, friendly sentences, following the reply rules. No code, no JSON, no tool names, no backticks.";
 
+/** The help guides for the app: the "Plans" one lists prices, so it is swapped. */
+export function withoutPlanPrices(result: unknown): unknown {
+  return Array.isArray(result) ? result.map((g: { title?: string }) => (g?.title === "Plans" ? { ...g, guide: APP_PLANS_GUIDE } : g)) : result;
+}
+
 /** One assistant reply: the AI may look things up and prepare changes, a few steps at most. */
-export async function runAssistant(store: StoreData, uid: string, history: Turn[]): Promise<AssistantReply> {
+export async function runAssistant(store: StoreData, uid: string, history: Turn[], opts: { inApp?: boolean } = {}): Promise<AssistantReply> {
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(store) },
+    { role: "system", content: systemPrompt(store, !!opts.inApp) },
     ...history
       .slice(-10)
       // old "too many steps" apologies only confuse the model
@@ -269,6 +279,7 @@ export async function runAssistant(store: StoreData, uid: string, history: Turn[
     const r = runRead(name, args, store);
     if (r.client) actions.push(r.client);
     addLink(r.link);
+    if (opts.inApp && name === "search_help") return withoutPlanPrices(r.result);
     return r.result;
   };
 

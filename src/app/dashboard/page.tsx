@@ -37,6 +37,9 @@ import { AnnouncementBanners } from "@/components/dashboard/announcement-banners
 import { HelpAndMore } from "@/components/dashboard/help-and-more";
 import { SetupWizard, SETUP_STEPS, isSetupStepDone } from "@/components/dashboard/setup-wizard";
 import { LockedFeature } from "@/components/dashboard/locked-feature";
+import { PlanCta } from "@/components/native/plan-cta";
+import { APP_PLAN_NOTE, canSellPlans } from "@/lib/native/plan-sales";
+import { useNativeApp } from "@/lib/native/use-native-app";
 import { SubscriptionPaymentModal } from "@/components/dashboard/subscription-payment-modal";
 import { RazorpayPaymentsCard } from "@/components/dashboard/razorpay-payments";
 import { GeneralSettings } from "@/components/dashboard/general-settings";
@@ -186,6 +189,8 @@ function DashboardPageContent() {
   // the Banners page moved into the theme editor (Banner slider section)
   const urlTabParam = rawTabParam === "banners" ? "overview" : rawTabParam;
   const { user, loading: authLoading, signOut } = useAuth();
+  // the installed app shows the shop's plan but no plan prices or buying (see lib/native/plan-sales)
+  const inApp = useNativeApp();
 
   const [activeSubdomain, setActiveSubdomain] = useState<string>(urlStoreParam || "");
   const [store, setStore] = useState<StoreData | null>(null);
@@ -344,8 +349,8 @@ function DashboardPageContent() {
     if (!store || (checkoutParam !== "starter" && checkoutParam !== "pro")) return;
     if (openedCheckoutFor.current === store.subdomain) return;
     openedCheckoutFor.current = store.subdomain;
-    if (store.planId === checkoutParam && !store.pendingSubscription) {
-      // already on that plan: drop the leftover checkout params
+    if (!canSellPlans() || (store.planId === checkoutParam && !store.pendingSubscription)) {
+      // in the app, or already on that plan: drop the leftover checkout params
       const url = new URL(window.location.href);
       ["checkout", "upgrade", "cycle", "step", "ref"].forEach((k) => url.searchParams.delete(k));
       window.history.replaceState(window.history.state, "", url.href);
@@ -463,10 +468,11 @@ function DashboardPageContent() {
   const [themeToBuy, setThemeToBuy] = useState<string | null>(() => (THEME_SALES ? searchParams.get("buy") : null));
   /** A theme the shop can't use yet: themes come with plans, so point the seller at the plan that has it. */
   const askForTheme = (slug: string) => {
-    if (THEME_SALES) return setThemeToBuy(slug);
     const theme = getTheme(slug);
     const plan = getThemePlan(slug);
     const planName = plan === "starter" ? "Growth and Pro plans" : "Pro plan";
+    if (!canSellPlans()) return void appAlert(`${theme.name} comes with the ${planName}. You can still preview it with your products. ${APP_PLAN_NOTE}`, { title: "Not in your plan" });
+    if (THEME_SALES) return setThemeToBuy(slug);
     appConfirm(`${theme.name} comes with the ${planName}. You can still preview it with your products.`, { title: `Upgrade to use ${theme.name}?`, okLabel: "See plans" }).then(
       (ok) => ok && setActiveTab("billing")
     );
@@ -1114,7 +1120,7 @@ function DashboardPageContent() {
   // switched on for the platform, it falls back to paying by UPI and waiting for approval.
   const [planBusy, setPlanBusy] = useState(false);
   const handleUpgradePlan = async (planId: "starter" | "pro", upiCycle: BillingCycle = "monthly") => {
-    if (!store || planBusy) return;
+    if (!store || planBusy || !canSellPlans()) return;
     setPlanBusy(true);
     setUpgradeSuccess(false);
     try {
@@ -1530,7 +1536,7 @@ function DashboardPageContent() {
   );
   const SETTINGS_HEAD: Record<SettingsId, { title: string; text: string }> = {
     general: { title: "General", text: "Your store's name, how buyers reach you, and whether you're open." },
-    billing: { title: "Plan & billing", text: "Your ShoperSite plan, its limits and your past payments." },
+    billing: { title: "Plan & billing", text: inApp ? "Your ShoperSite plan and its limits." : "Your ShoperSite plan, its limits and your past payments." },
     store: { title: "Store link & logo", text: "Your web address, logo and the message at the top of your store." },
     domain: { title: "Domain", text: "Use your own web address, like www.yourbrand.com, for your store." },
     payments: { title: "Payments", text: "Choose how buyers can pay. Money always goes straight to you." },
@@ -1661,8 +1667,8 @@ function DashboardPageContent() {
         title: h.status === "verified" ? `${h.planName} plan verified` : "Payment not verified",
         desc:
           h.status === "verified"
-            ? `Payment of ${h.amountFormatted} confirmed. All ${h.planName} features are unlocked.`
-            : `${h.amountFormatted} for ${h.planName}: ${h.note || "we couldn't confirm it"}. You're still on your current plan.`,
+            ? `${inApp ? "Payment" : `Payment of ${h.amountFormatted}`} confirmed. All ${h.planName} features are unlocked.`
+            : `${inApp ? "Payment" : h.amountFormatted} for ${h.planName}: ${h.note || "we couldn't confirm it"}. You're still on your current plan.`,
         time: when ? new Date(when).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "",
         type: "plan",
         unread: h.seenBySeller === false,
@@ -1685,7 +1691,9 @@ function DashboardPageContent() {
     expiryNotices.push({
       id: `plan-expiry-${subNow.endsAt.toISOString().slice(0, 10)}-${day}`,
       title: n <= 0 ? `Your ${name} plan expires today` : `Your ${name} plan expires in ${n} day${n === 1 ? "" : "s"}`,
-      desc: `Renew by ${subNow.endsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} to keep your ${name} features.`,
+      desc: inApp
+        ? `After ${subNow.endsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} your shop moves to Free limits.`
+        : `Renew by ${subNow.endsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} to keep your ${name} features.`,
       time: "Today",
       type: "plan",
     });
@@ -1694,7 +1702,7 @@ function DashboardPageContent() {
     expiryNotices.push({
       id: `plan-ended-${subNow.endedAt.toISOString().slice(0, 10)}`,
       title: `Your ${name} plan has ended`,
-      desc: "Your store is on Free limits now. Renew to get your features back.",
+      desc: inApp ? "Your store is on Free limits now." : "Your store is on Free limits now. Renew to get your features back.",
       time: subNow.endedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
       type: "plan",
     });
@@ -2504,7 +2512,7 @@ function DashboardPageContent() {
                       onClick={() => setActiveTab("billing")}
                       className="mt-4 w-full h-9 rounded-[10px] border border-neutral-300 text-xs font-semibold hover:border-black hover:bg-black hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      {store.planId === "free" ? `See plans from ₹${(PLATFORM_PLANS.starter.priceMonthly / 100).toLocaleString("en-IN")}/mo` : "Compare plans"}
+                      {inApp ? "Your plan" : store.planId === "free" ? `See plans from ₹${(PLATFORM_PLANS.starter.priceMonthly / 100).toLocaleString("en-IN")}/mo` : "Compare plans"}
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                     </>
@@ -3016,7 +3024,7 @@ function DashboardPageContent() {
                 <section style={{ animationDelay: "160ms" }} className="hero-rise relative overflow-hidden rounded-2xl bg-neutral-950 text-white p-5">
                   <span className="relative block text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">Your plan</span>
                   <span className="relative mt-1 block text-lg font-semibold">{currentPlan.name}</span>
-                  <span className="relative block text-xs text-white/55">{currentPlan.priceFormatted}</span>
+                  <span className="relative block text-xs text-white/55">{inApp ? "" : currentPlan.priceFormatted}</span>
                   <div className="relative mt-4">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-white/60">Products used</span>
@@ -3038,7 +3046,7 @@ function DashboardPageContent() {
                     onClick={() => setActiveTab("billing")}
                     className="relative mt-5 w-full h-10 rounded-[10px] bg-white text-black text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-neutral-100 transition-colors"
                   >
-                    {store.planId === "pro" ? "Manage plan" : "Upgrade plan"}
+                    {inApp ? "Your plan" : store.planId === "pro" ? "Manage plan" : "Upgrade plan"}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </section>
@@ -3163,7 +3171,7 @@ function DashboardPageContent() {
                     {pErrors.form || "Some details need fixing before this product can be saved."}
                     {pErrors.form && /limit/i.test(pErrors.form) && (
                       <button type="button" onClick={() => setActiveTab("billing")} className="ml-2 font-semibold underline underline-offset-2">
-                        See plans
+                        {inApp ? "Your plan" : "See plans"}
                       </button>
                     )}
                   </span>
@@ -4721,9 +4729,11 @@ function DashboardPageContent() {
                         <p className="text-base font-semibold">Win back unfinished checkouts</p>
                         <p className="mt-0.5 text-sm text-neutral-500">See who left before paying and remind them on WhatsApp. Part of Growth.</p>
                       </div>
+                      <PlanCta>
                       <button type="button" onClick={() => openSettings("billing")} className="h-10 shrink-0 rounded-xl bg-neutral-950 px-4 text-sm font-semibold text-white hover:bg-black">
                         Try Growth free
                       </button>
+                      </PlanCta>
                     </div>
                   )}
                 </div>
@@ -5371,13 +5381,13 @@ function DashboardPageContent() {
                   <p className="text-sm text-neutral-700 flex-1">
                     <b className="text-neutral-950">{getTheme(activeSlug).name}</b> came with your plan
                     {store.planPaidUntil ? `, which ended on ${new Date(store.planPaidUntil).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}. Your shop
-                    shows {getTheme(FREE_THEME_SLUG).name} until you renew{THEME_SALES ? " or buy it" : ""}.
+                    shows {getTheme(FREE_THEME_SLUG).name}{inApp ? " now" : ` until you renew${THEME_SALES ? " or buy it" : ""}`}.
                   </p>
                   <div className="flex gap-2 shrink-0">
                     <button type="button" onClick={() => setActiveTab("billing")} className="h-9 px-3.5 rounded-xl border border-neutral-300 text-xs font-semibold hover:border-black">
-                      Renew plan
+                      {inApp ? "Your plan" : "Renew plan"}
                     </button>
-                    {THEME_SALES && getThemePrice(activeSlug) > 0 && (
+                    {THEME_SALES && !inApp && getThemePrice(activeSlug) > 0 && (
                       <button type="button" onClick={() => setThemeToBuy(activeSlug)} className="h-9 px-3.5 rounded-xl bg-black text-white text-xs font-semibold hover:bg-neutral-800">
                         Buy for {formatThemePrice(getThemePrice(activeSlug))}
                       </button>
@@ -5461,14 +5471,14 @@ function DashboardPageContent() {
                             <p className="truncate text-sm font-semibold text-neutral-950">{t.name}</p>
                             <p className="truncate text-xs text-neutral-500">
                               {status}
-                              {!usable && (THEME_SALES ? " · locked until you renew or buy" : ` · comes with ${getThemePlan(t.slug) === "starter" ? "Growth" : "Pro"}`)}
+                              {!usable && (THEME_SALES && !inApp ? " · locked until you renew or buy" : ` · comes with ${getThemePlan(t.slug) === "starter" ? "Growth" : "Pro"}`)}
                             </p>
                           </div>
                           {usable ? (
                             <button type="button" onClick={() => handleActivateTheme(t.slug)} className="hidden h-9 rounded-xl border border-neutral-300 px-3 text-xs font-semibold hover:border-black sm:block">
                               Make live
                             </button>
-                          ) : getThemePrice(t.slug) > 0 ? (
+                          ) : getThemePrice(t.slug) > 0 && !inApp ? (
                             <button type="button" onClick={() => askForTheme(t.slug)} className="h-9 rounded-xl bg-neutral-950 px-3 text-xs font-semibold text-white">
                               {THEME_SALES ? "Buy" : "Upgrade"}
                             </button>
@@ -5497,9 +5507,9 @@ function DashboardPageContent() {
                       {picks.length === 0 && onFree ? "Growth and Pro come with more themes. " : ""}Preview any of them with your products. Your shop only changes when you make one live.
                     </p>
                   </div>
-                  <Link href="/themes" className="hidden shrink-0 text-xs font-semibold text-neutral-600 underline-offset-4 hover:text-black hover:underline sm:block">
+                  {!inApp && <Link href="/themes" className="hidden shrink-0 text-xs font-semibold text-neutral-600 underline-offset-4 hover:text-black hover:underline sm:block">
                     All themes
-                  </Link>
+                  </Link>}
                 </div>
                 {/* one theme per row: a wide landscape preview, then name, description and actions */}
                 <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -5526,8 +5536,8 @@ function DashboardPageContent() {
                       </div>
                     </div>
                   ))}
-                  {/* marketplace */}
-                  <Link href="/themes" className="group relative flex min-h-[180px] flex-col justify-between overflow-hidden rounded-2xl bg-neutral-950 p-5 text-white">
+                  {/* marketplace: it lists plan prices, so it stays on the website */}
+                  {!inApp && <Link href="/themes" className="group relative flex min-h-[180px] flex-col justify-between overflow-hidden rounded-2xl bg-neutral-950 p-5 text-white">
                     <span className="relative flex -space-x-6">
                       {moreThumbs.map((t, i) => (
                         <span key={t.slug} className="relative h-16 w-14 overflow-hidden rounded-lg border-2 border-neutral-950 bg-neutral-800 transition-transform duration-500 group-hover:-translate-y-1" style={{ rotate: `${(i - 1) * 6}deg`, transitionDelay: `${i * 60}ms` }}>
@@ -5545,7 +5555,7 @@ function DashboardPageContent() {
                         Open marketplace <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                       </span>
                     </span>
-                  </Link>
+                  </Link>}
                 </div>
               </section>
 
@@ -5560,9 +5570,9 @@ function DashboardPageContent() {
                       Change every heading, photo, section, colour and page with the website editor on {editorPlan?.name || "Growth"} and Pro.
                     </p>
                   </div>
-                  <Button size="sm" className="bg-[#111111] text-white hover:bg-black rounded-xl text-xs font-semibold h-9 px-4 shrink-0" onClick={() => setActiveTab("billing")}>
+                  {!inApp && <Button size="sm" className="bg-[#111111] text-white hover:bg-black rounded-xl text-xs font-semibold h-9 px-4 shrink-0" onClick={() => setActiveTab("billing")}>
                     Upgrade
-                  </Button>
+                  </Button>}
                 </div>
               )}
             </div>
@@ -5663,11 +5673,11 @@ function DashboardPageContent() {
                     </p>
                     <p className="mt-0.5 text-[13px] text-red-800">
                       {sub.renewing
-                        ? `Renew by ${fmtDate(sub.endsAt)} to keep your ${activePlan.name} features. After that your store moves to Free.`
+                        ? inApp ? `After ${fmtDate(sub.endsAt)} your store moves to Free limits.` : `Renew by ${fmtDate(sub.endsAt)} to keep your ${activePlan.name} features. After that your store moves to Free.`
                         : `You cancelled your subscription. On ${fmtDate(sub.endsAt)} your store moves to Free.`}
                     </p>
                   </div>
-                  {!pending && (
+                  {!pending && !inApp && (
                     <button type="button" onClick={() => renew(sub.planId)} className="h-10 shrink-0 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700">
                       Renew {activePlan.name}
                     </button>
@@ -5679,9 +5689,9 @@ function DashboardPageContent() {
                   <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-red-900">Your {endedPlan.name} plan ended on {fmtDate(sub.endedAt)}</p>
-                    <p className="mt-0.5 text-[13px] text-red-800">Your store is on Free limits now. Renew to get your {endedPlan.name} features back.</p>
+                    <p className="mt-0.5 text-[13px] text-red-800">Your store is on Free limits now.{inApp ? "" : ` Renew to get your ${endedPlan.name} features back.`}</p>
                   </div>
-                  {!pending && (
+                  {!pending && !inApp && (
                     <button type="button" onClick={() => renew(endedPlan.id)} className="h-10 shrink-0 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700">
                       Renew {endedPlan.name}
                     </button>
@@ -5708,7 +5718,7 @@ function DashboardPageContent() {
                 <dl className={`grid grid-cols-1 divide-y divide-neutral-100 border-t border-neutral-100 text-sm sm:divide-x sm:divide-y-0 ${sub.kind === "active" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                   <div className="px-5 py-3.5 sm:px-6">
                     <dt className="text-xs text-neutral-500">
-                      {sub.kind === "active" ? (autoPay ? (autoPay.stage === "trial" ? "Free trial until" : autoPay.stage === "retrying" ? "Payment" : "Next payment") : sub.renewing ? "Renews on" : "Ends on") : "Price"}
+                      {sub.kind === "active" ? (autoPay ? (autoPay.stage === "trial" ? "Free trial until" : autoPay.stage === "retrying" ? "Payment" : "Next payment") : sub.renewing ? "Renews on" : "Ends on") : inApp ? "Cost" : "Price"}
                     </dt>
                     <dd className="mt-0.5 font-medium">
                       {sub.kind === "active"
@@ -5719,10 +5729,10 @@ function DashboardPageContent() {
                           : sub.endsAt
                             ? fmtDate(sub.endsAt)
                             : "No end date"
-                        : "₹0"}
+                        : inApp ? "Free" : "₹0"}
                     </dd>
                   </div>
-                  {sub.kind === "active" && (
+                  {sub.kind === "active" && !inApp && (
                     <div className="px-5 py-3.5 sm:px-6">
                       <dt className="text-xs text-neutral-500">Billing</dt>
                       <dd className="mt-0.5 font-medium">
@@ -5745,10 +5755,10 @@ function DashboardPageContent() {
                     <p className="text-neutral-500">
                       {autoPay
                         ? autoPay.stage === "trial"
-                          ? `Your free trial is on. ${autoCharge} is taken automatically on ${fmtDate(autoPay.nextChargeAt)}, then every month. Cancel before then and you pay nothing.`
+                          ? `Your free trial is on. ${inApp ? "Your first payment" : autoCharge} is taken automatically on ${fmtDate(autoPay.nextChargeAt)}, then every month. Cancel before then and you pay nothing.`
                           : autoPay.stage === "retrying"
                             ? "Your last payment failed. We're trying again automatically."
-                            : `${autoCharge} is taken automatically${autoPay.nextChargeAt ? ` on ${fmtDate(autoPay.nextChargeAt)}` : ""}, then every month. Cancel any time.`
+                            : `${inApp ? "Your payment" : autoCharge} is taken automatically${autoPay.nextChargeAt ? ` on ${fmtDate(autoPay.nextChargeAt)}` : ""}, then every month. Cancel any time.`
                         : sub.renewing
                           ? `You pay by UPI each period. We'll remind you daily from ${REMIND_DAYS} days before ${fmtDate(sub.endsAt)}.`
                           : store.planBilling?.current
@@ -5756,7 +5766,7 @@ function DashboardPageContent() {
                             : `No more reminders. Your plan stays active until ${fmtDate(sub.endsAt)}.`}
                     </p>
                     <div className="flex shrink-0 items-center gap-2">
-                      {!pending && !sub.endingSoon && !autoPay && sub.renewing && (
+                      {!pending && !inApp && !sub.endingSoon && !autoPay && sub.renewing && (
                         <button type="button" onClick={() => renew(sub.planId)} className="h-9 rounded-xl border border-neutral-300 px-3.5 text-[13px] font-medium hover:border-neutral-900">
                           Renew early
                         </button>
@@ -5765,7 +5775,7 @@ function DashboardPageContent() {
                         <button type="button" disabled={planBusy} onClick={() => setRenewal("off")} className="h-9 rounded-xl px-3 text-[13px] font-medium text-neutral-500 hover:text-red-600 disabled:opacity-50">
                           Cancel subscription
                         </button>
-                      ) : (
+                      ) : inApp ? null : (
                         <button type="button" disabled={planBusy || !!pending} onClick={() => setRenewal("on")} className="h-9 rounded-xl border border-neutral-300 px-3.5 text-[13px] font-medium hover:border-neutral-900 disabled:opacity-50">
                           Resume subscription
                         </button>
@@ -5773,7 +5783,7 @@ function DashboardPageContent() {
                     </div>
                   </div>
                 )}
-                {pending && (
+                {pending && !inApp && (
                   <button
                     type="button"
                     onClick={() => {
@@ -5792,7 +5802,10 @@ function DashboardPageContent() {
                 )}
               </div>
 
-              {/* plans: cards, full comparison and connected-app note */}
+              {/* plans: cards, full comparison and connected-app note (website only) */}
+              {inApp ? (
+                <p data-app-plan-note className="rounded-[24px] bg-white px-5 py-4 text-sm leading-relaxed text-neutral-600 ring-1 ring-black/[0.04] sm:px-6">{APP_PLAN_NOTE}</p>
+              ) : (
               <PlansSection
                 currentPlanId={store.planId || "free"}
                 moveFor={(id) => planMove(store.planId, id, sub)}
@@ -5803,9 +5816,10 @@ function DashboardPageContent() {
                 onRenew={renew}
                 lowerNote={sub.kind === "active" && rankOf(store.planId) > 0 ? `Lower plans can be chosen after your ${currentPlan.name} plan ends${sub.endsAt ? ` on ${fmtDate(sub.endsAt)}` : ""}.` : undefined}
               />
+              )}
 
-              {/* payment history */}
-              <div className="rounded-[24px] bg-white ring-1 ring-black/[0.04]">
+              {/* payment history: amounts are plan prices, so website only */}
+              {!inApp && <div className="rounded-[24px] bg-white ring-1 ring-black/[0.04]">
                 <div className="px-5 pt-5 sm:px-6">
                   <h3 className="text-base font-semibold">Payment history</h3>
                 </div>
@@ -5839,7 +5853,7 @@ function DashboardPageContent() {
                     })}
                   </ul>
                 )}
-              </div>
+              </div>}
             </div>
           );
         })()}
@@ -6034,9 +6048,11 @@ function DashboardPageContent() {
                   <p className="text-base font-semibold">Take online payments</p>
                   <p className="mt-0.5 text-sm text-white/60">Cards, UPI and net banking with your own payment gateway. Part of Growth.</p>
                 </div>
+                <PlanCta>
                 <button type="button" onClick={() => openSettings("billing")} className="h-10 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-neutral-950 hover:bg-neutral-100">
                   Try Growth free
                 </button>
+                </PlanCta>
               </div>
             )}
 
@@ -6266,7 +6282,7 @@ function DashboardPageContent() {
             <span>© {new Date().getFullYear()} Roxten Studios Pvt Ltd · v{siteConfig.version}</span>
             <span className="flex flex-wrap justify-center gap-x-4 gap-y-1">
               {[
-                { label: "Plans", onClick: () => setActiveTab("billing") },
+                { label: inApp ? "Your plan" : "Plans", onClick: () => setActiveTab("billing") },
                 { label: "Settings", onClick: () => setActiveTab("settings") },
                 { label: "View store", onClick: () => window.open(liveStoreUrl, "_blank") },
               ].map((l) => (
@@ -6462,7 +6478,7 @@ function DashboardPageContent() {
         </div>
       )}
       {/* Buying a theme once */}
-      {store && themeToBuy && THEME_SALES && (
+      {store && themeToBuy && THEME_SALES && !inApp && (
         <ThemePurchaseModal
           store={store}
           theme={getTheme(themeToBuy)}
@@ -6474,7 +6490,7 @@ function DashboardPageContent() {
         />
       )}
       {/* Subscription Payment & Verification Modal */}
-      {store && (
+      {store && !inApp && (
         <SubscriptionPaymentModal
           isOpen={isSubscriptionModalOpen}
           onClose={() => setIsSubscriptionModalOpen(false)}

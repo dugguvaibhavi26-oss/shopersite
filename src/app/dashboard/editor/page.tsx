@@ -69,6 +69,7 @@ import {
   type SiteSettings,
 } from "@/lib/site-content";
 import { LockedFeature } from "@/components/dashboard/locked-feature";
+import { PlanCta } from "@/components/native/plan-cta";
 import { ShopperMark } from "@/components/brand/shopper-logo";
 import { cn } from "@/lib/utils";
 
@@ -263,7 +264,7 @@ function ThemeEditor() {
           </Link>
           <LockedFeature
             title="Edit your website"
-            text="Change every heading, photo, button and colour on your shop, move sections around and write your own pages. Buy this theme to edit it on any plan, or edit every theme you use on a paid plan."
+            text="Change every heading, photo, button and colour on your shop, move sections around and write your own pages. It comes with the Growth and Pro plans."
             planLabel={`${plan?.name || "Growth"} and Pro`}
             perks={[
               { icon: Paintbrush, title: "Your words and photos", text: "Edit the hero, collections, banners and more" },
@@ -507,9 +508,11 @@ function ThemeEditor() {
                 <div className="rounded-xl bg-neutral-950 p-3.5 text-white">
                   <p className="text-[13px] font-semibold">Change your theme&apos;s photos</p>
                   <p className="mt-0.5 text-[12px] text-white/60">Edit text, sections and colours on Growth.</p>
+                  <PlanCta className="mt-2">
                   <button type="button" onClick={() => router.push(`/dashboard?tab=billing&store=${store.subdomain}`)} className="mt-2.5 h-8 rounded-lg bg-white px-3 text-[12px] font-semibold text-neutral-950">
                     Try Growth free
                   </button>
+                  </PlanCta>
                 </div>
                 {sections
                   .filter((sec) => !sec.hidden)

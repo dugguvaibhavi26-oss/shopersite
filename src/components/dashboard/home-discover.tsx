@@ -8,6 +8,7 @@ import type { StoreData } from "@/lib/store-service";
 import type { DashPage } from "@/lib/assistant/commands";
 import { DISCOVER_BUTTONS, DISCOVER_DEFAULTS, EXPLORE_IDS, type DiscoverId } from "@/lib/discover";
 import { useDiscoverData } from "@/lib/discover-client";
+import { useNativeApp } from "@/lib/native/use-native-app";
 import { getFeature } from "@/lib/dashboard-features";
 
 /**
@@ -236,6 +237,7 @@ export function HomeDiscover({
   onFeature?: (featureId: string) => void;
 }) {
   const row = layout === "row";
+  const inApp = useNativeApp();
   const [open, setOpen] = React.useState<Open>(null);
   const month = new Date().getMonth();
   const season = SEASONS[month];
@@ -301,7 +303,8 @@ export function HomeDiscover({
     : [
         // the admin's own cards come first
         ...custom
-          .filter((c) => c.enabled)
+          // the app has no plan buying, so a card that leads there is left out
+          .filter((c) => c.enabled && !(inApp && (c.feature === "settings-billing" || c.link?.startsWith("/pricing"))))
           .map((c): Tile => ({
             key: `own-${c.id}`,
             title: c.title,

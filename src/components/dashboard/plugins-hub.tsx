@@ -5,6 +5,7 @@ import { Check, ChevronRight, Loader2, Lock, Package, RotateCcw, Send } from "lu
 import { IChat, IMail, IRupee, ITruck } from "@/components/icons";
 import { RazorpayPlugin, useRazorpayConnected } from "./razorpay-plugin";
 import { auth } from "@/lib/firebase";
+import { PlanCta } from "@/components/native/plan-cta";
 import type { StoreData } from "@/lib/store-service";
 import { effectivePlan } from "@/lib/subscription";
 import { canUseEmail, planHas } from "@/lib/plans";
@@ -139,9 +140,11 @@ function UpgradeCard({ plan, onUpgrade }: { plan: string; onUpgrade: () => void 
         <Lock className="h-3.5 w-3.5" /> {plan} plan
       </span>
       <p className="mt-3 text-sm text-white/70">This plugin is part of the {plan} plan.</p>
+      <PlanCta className="mt-3">
       <button type="button" onClick={onUpgrade} style={{ minHeight: 0 }} className="mt-4 h-11 rounded-xl bg-white px-5 text-sm font-semibold text-neutral-950 hover:bg-neutral-100">
         See plans
       </button>
+      </PlanCta>
     </div>
   );
 }

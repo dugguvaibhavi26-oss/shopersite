@@ -15,7 +15,7 @@ vi.mock("@/lib/server/assistant/providers", () => ({
   },
 }));
 
-const { runAssistant } = await import("@/lib/server/assistant/run");
+const { runAssistant, withoutPlanPrices, APP_PLANS_GUIDE } = await import("@/lib/server/assistant/run");
 
 const store = {
   name: "Teja Shop",
@@ -66,5 +66,19 @@ describe("assistant never answers in code", () => {
       { role: "user", content: "hello?" },
     ]);
     expect(sent[0].filter((m) => m.role === "assistant")).toEqual([]);
+  });
+});
+
+describe("assistant inside the app", () => {
+  it("is told not to sell plans, and gets no plan prices from the help guides", async () => {
+    sent.length = 0;
+    script.length = 0;
+    script.push("Hi!", "Hi!");
+    await runAssistant(store, "u1", [{ role: "user", content: "hello" }], { inApp: true });
+    expect(sent[0][0].content).toContain("Never state a price, trial or offer");
+    await runAssistant(store, "u1", [{ role: "user", content: "hello" }]);
+    expect(sent[1][0].content).not.toContain("phone app");
+    expect(APP_PLANS_GUIDE).not.toMatch(/₹|free trial|Upgrade/);
+    expect(withoutPlanPrices([{ title: "Plans", guide: "₹199" }, { title: "Orders", guide: "x" }])).toEqual([{ title: "Plans", guide: APP_PLANS_GUIDE }, { title: "Orders", guide: "x" }]);
   });
 });

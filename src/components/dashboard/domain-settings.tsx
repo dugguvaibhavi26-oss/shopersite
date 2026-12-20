@@ -4,6 +4,7 @@ import * as React from "react";
 import { planHas } from "@/lib/plans";
 import { CheckCircle2, Clock, Copy, Check, ExternalLink, Globe, Loader2, Lock, RefreshCw } from "lucide-react";
 import { auth } from "@/lib/firebase";
+import { PlanCta } from "@/components/native/plan-cta";
 import { appConfirm } from "@/components/ui/app-dialog";
 import { getStoreDomain } from "@/lib/config/site";
 import { effectivePlan } from "@/lib/subscription";
@@ -116,9 +117,11 @@ export function DomainSettings({ store, onUpgrade }: { store: StoreData; onUpgra
           <p className="mt-1 text-sm text-white/65">
             Open your store on an address like www.yourbrand.com.
           </p>
+          <PlanCta className="mt-5">
           <button type="button" onClick={onUpgrade} style={{ minHeight: 0 }} className="mt-5 h-11 rounded-xl bg-white px-5 text-sm font-semibold text-neutral-950 hover:bg-neutral-100">
             See the Pro plan
           </button>
+          </PlanCta>
         </div>
       </div>
     );
@@ -131,9 +134,11 @@ export function DomainSettings({ store, onUpgrade }: { store: StoreData; onUpgra
       {!isPro && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <span className="min-w-0 flex-1">Your own domain is part of Pro. Until you renew, {store.customDomain} sends buyers to {getStoreDomain(store.subdomain)}.</span>
+          <PlanCta>
           <button type="button" onClick={onUpgrade} style={{ minHeight: 0 }} className="h-9 rounded-lg bg-neutral-950 px-3 text-sm font-semibold text-white">
             See the Pro plan
           </button>
+          </PlanCta>
         </div>
       )}
 

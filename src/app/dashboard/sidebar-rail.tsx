@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronsUpDown, Lock, LogOut, UserRound } from "lucide-react";
+import { WebOnly } from "@/components/native/plan-cta";
 import { INotifications } from "@/components/icons";
 import { ShopperMark, ShopperWordmark } from "@/components/brand/shopper-logo";
 
@@ -332,6 +333,7 @@ export function SidebarRail<T extends string>({
                   </div>
                 </div>
                 {store.planId === "free" && (
+                  <WebOnly>
                   <button
                     type="button"
                     onClick={() => {
@@ -342,6 +344,7 @@ export function SidebarRail<T extends string>({
                   >
                     Upgrade plan
                   </button>
+                  </WebOnly>
                 )}
               </div>
 

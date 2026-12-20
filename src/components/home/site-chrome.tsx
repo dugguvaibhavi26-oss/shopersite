@@ -5,7 +5,8 @@ import Link from "next/link";
 import { siteConfig } from "@/lib/config/site";
 import { cn } from "@/lib/utils";
 import { ShopperLogo, ShopperWordmark } from "@/components/brand/shopper-logo";
-import { BookOpen, ChevronDown, Compass, FileText, LayoutGrid, LifeBuoy, Megaphone, Menu, MessageCircle, Package, Palette, QrCode, Store, X } from "lucide-react";
+import { useNativeApp } from "@/lib/native/use-native-app";
+import { ArrowLeft, BookOpen, ChevronDown, Compass, FileText, LayoutGrid, LifeBuoy, Megaphone, Menu, MessageCircle, Package, Palette, QrCode, Store, X } from "lucide-react";
 
 /**
  * The marketing site's floating header and dark footer, shared by the homepage and the theme marketplace. Links
@@ -31,6 +32,7 @@ const RESOURCES_MENU = [
 /* ------------------------------------------------------------------ */
 
 export function SiteHeader({ user, onSignOut }: { user: boolean; onSignOut: () => void }) {
+  const inApp = useNativeApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -45,6 +47,17 @@ export function SiteHeader({ user, onSignOut }: { user: boolean; onSignOut: () =
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Inside the app (the legal and help pages open there) there is no website menu, only a way back
+  if (inApp) {
+    return (
+      <header className="sticky top-0 z-50 border-b border-neutral-200 bg-white px-3 py-2">
+        <button type="button" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.assign("/app"))} className="inline-flex h-10 items-center gap-2 rounded-xl px-2 text-sm font-semibold">
+          <ArrowLeft className="h-4 w-4" /> Back
+        </button>
+      </header>
+    );
+  }
 
   return (
     // Floating glass bar; it tightens and gains a stronger shadow once you scroll
@@ -273,6 +286,8 @@ const FOOTER_COLUMNS = [
 ];
 
 export function SiteFooter() {
+  const inApp = useNativeApp();
+  if (inApp) return null;
   return (
     <footer className="bg-neutral-950 text-neutral-400">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-20 pb-10">

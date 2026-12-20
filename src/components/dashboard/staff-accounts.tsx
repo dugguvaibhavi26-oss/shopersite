@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ArrowRight, Check, ClipboardCheck, Copy, Crown, Headphones, IndianRupee, KeyRound, Loader2, Lock, MailCheck, MessagesSquare, Package, Plus, Send, ShieldCheck, Trash2, Truck, Users } from "lucide-react";
 import { auth } from "@/lib/firebase";
+import { PlanCta } from "@/components/native/plan-cta";
 import { appConfirm } from "@/components/ui/app-dialog";
 import { effectivePlan } from "@/lib/subscription";
 import type { StoreData } from "@/lib/store-service";
@@ -317,9 +318,11 @@ export function StaffAccounts({ store, onUpgrade, onOpenWorkplace }: { store: St
           </span>
           <h3 className="mt-3 text-xl font-semibold sm:text-2xl">Give your team their own logins</h3>
           <p className="mt-1 max-w-xl text-sm text-neutral-600">Up to {MAX_STAFF} staff accounts, five roles, and a shared WorkPlace chat. Each person sees only their own work.</p>
+          <PlanCta className="mt-5">
           <button type="button" onClick={onUpgrade} style={{ minHeight: 0 }} className={`${btnDark} mt-5`}>
             See the Pro plan
           </button>
+          </PlanCta>
         </div>
         <div className="opacity-80">{roleCards(true)}</div>
       </div>

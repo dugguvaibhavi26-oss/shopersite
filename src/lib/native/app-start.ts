@@ -48,6 +48,9 @@ const APP_REPLACEMENTS: Record<string, string> = {
   "/": "/app",
   "/login": "/app/login",
   "/signup": "/register",
+  // plan prices stay on the website: the app doesn't sell plans (lib/native/plan-sales)
+  "/pricing": "/app",
+  "/themes": "/dashboard?tab=themes",
 };
 
 export function appReplacementFor(pathname: string): string | null {

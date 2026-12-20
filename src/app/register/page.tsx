@@ -9,6 +9,8 @@ import { storeService } from "@/lib/store-service";
 import { siteConfig, getStoreUrl, getPublicStoreUrl, getPublicStoreAddress } from "@/lib/config/site";
 import { cn } from "@/lib/utils";
 import { isReservedSubdomain } from "@/lib/reserved-names";
+import { canSellPlans } from "@/lib/native/plan-sales";
+import { useNativeApp } from "@/lib/native/use-native-app";
 import { introOfferText, PLATFORM_PLANS, priceAfterTrial, trialLength, type BillingCycle } from "@/lib/plans";
 import { usePlatformSettings } from "@/lib/use-platform-settings";
 import { getTheme } from "@/lib/themes";
@@ -116,7 +118,7 @@ function RegisterStoreContent() {
 
   // Plan picked on the homepage pricing (?plan=starter|pro&cycle=...), switchable on the last step.
   // A paid plan only switches on after payment, so the store launches on Free and payment follows.
-  const [planId, setPlanId] = useState<"free" | "starter" | "pro">(() => {
+  const [pickedPlan, setPlanId] = useState<"free" | "starter" | "pro">(() => {
     const p = searchParams.get("plan");
     return p === "starter" || p === "pro" ? p : "free";
   });
@@ -124,6 +126,9 @@ function RegisterStoreContent() {
     const c = searchParams.get("cycle");
     return c === "quarterly" || c === "yearly" ? c : "monthly";
   });
+  // the app doesn't sell plans (lib/native/plan-sales): every shop made there starts on Free
+  const inApp = useNativeApp();
+  const planId = inApp ? "free" : pickedPlan;
   const chosenPlan = PLATFORM_PLANS[planId];
   // theme picked in the theme marketplace (?theme=slug); new shops start on it when their plan includes it
   const pickedTheme = searchParams.get("theme") || "";
@@ -136,7 +141,7 @@ function RegisterStoreContent() {
   const wantsUpgrade = searchParams.get("plan") === "starter" || searchParams.get("plan") === "pro";
   const [upgradeTarget, setUpgradeTarget] = useState("");
   useEffect(() => {
-    if (!wantsUpgrade || !user) return;
+    if (!wantsUpgrade || !user || !canSellPlans()) return;
     const owned = storeService.getUserStores(user.uid, user.email || undefined);
     if (owned.length === 0) return;
     let active = "";
@@ -228,7 +233,9 @@ function RegisterStoreContent() {
     ...(user
       ? []
       : [{ key: "account", fields: ["email", "password"] as QuestionId[], title: "Create your login.", text: "You'll use these to sign in to your seller dashboard." }]),
-    { key: "plan", fields: ["plan"], title: "Choose your plan.", text: "Start free, or try a paid plan free first. You can change any time." },
+    inApp
+      ? { key: "plan", fields: ["plan"], title: "Ready to launch.", text: "Your shop starts on the Free plan." }
+      : { key: "plan", fields: ["plan"], title: "Choose your plan.", text: "Start free, or try a paid plan free first. You can change any time." },
   ];
   const current = steps[Math.min(qIndex, steps.length - 1)];
   const fields = current.fields;
@@ -432,7 +439,7 @@ function RegisterStoreContent() {
               <>
                 {/* Plan: pre-selected from the pricing page, switchable here */}
                 <div>
-                  <div role="radiogroup" aria-label="Choose your plan" className="mt-2 grid grid-cols-3 gap-2">
+                  <div role="radiogroup" aria-label="Choose your plan" hidden={inApp} className={inApp ? "hidden" : "mt-2 grid grid-cols-3 gap-2"}>
                     {(["free", "starter", "pro"] as const).map((id) => {
                       const p = PLATFORM_PLANS[id];
                       const on = planId === id;
