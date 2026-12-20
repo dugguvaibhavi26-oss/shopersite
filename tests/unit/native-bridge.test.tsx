@@ -113,6 +113,22 @@ describe("NativeBridge", () => {
       dialog.remove();
     });
 
+    it("back button: ignores a closed panel that stays on the page (Roxy)", async () => {
+      render(<NativeBridge />);
+      await flush();
+      const panel = document.createElement("aside");
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-hidden", "true");
+      document.body.appendChild(panel);
+      const onEsc = vi.fn();
+      window.addEventListener("keydown", onEsc);
+      listeners["app:backButton"]({ canGoBack: true });
+      expect(onEsc).not.toHaveBeenCalled();
+      expect(back).toHaveBeenCalledTimes(1);
+      window.removeEventListener("keydown", onEsc);
+      panel.remove();
+    });
+
     it("back button: lets a page handle it, then goes back, then leaves from home screens", async () => {
       render(<NativeBridge />);
       await flush();

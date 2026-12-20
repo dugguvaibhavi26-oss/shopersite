@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: ()
 const user = { uid: "u1", email: "seller@example.com", displayName: "Asha", getIdToken: async () => "t" };
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user, loading: false, stores: [], signOut: vi.fn() }) }));
 
+import { openDialog } from "@/components/native/native-bridge";
 import RegisterPage from "@/app/register/page";
 import DashboardPage from "@/app/dashboard/page";
 import { LockedFeature } from "@/components/dashboard/locked-feature";
@@ -185,4 +186,15 @@ describe("sign-up", () => {
     expect(text).toContain("Choose your plan.");
     expect(text).toContain("Launch & get Pro");
   });
+});
+
+describe("back button on the dashboard", () => {
+  it("finds no open dialog on any page, so back moves between pages", async () => {
+    asApp(true);
+    for (const tab of TABS) {
+      await open(shops.free, tab);
+      expect(openDialog(), tab).toBeNull();
+      cleanup();
+    }
+  }, 60000);
 });

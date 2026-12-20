@@ -25,6 +25,19 @@ import { appReplacementFor } from "@/lib/native/app-start";
  * Pages can intercept the back button by listening for the cancelable `app:back` window event
  * and calling `preventDefault()` (the dashboard does this to return to the Home tab).
  */
+/**
+ * An open dialog or sheet on screen. Some panels (Roxy's chat) stay on the page while closed, marked
+ * aria-hidden; counting those would make the back button only ever try to close them.
+ */
+export function openDialog(): Element | null {
+  const all = document.querySelectorAll('[aria-modal="true"], [role="dialog"]');
+  for (const el of Array.from(all)) {
+    if (el.closest('[aria-hidden="true"], [inert], [hidden]')) continue;
+    return el;
+  }
+  return null;
+}
+
 export function NativeBridge() {
   const [offline, setOffline] = useState(false);
   const pathname = usePathname();
@@ -123,7 +136,8 @@ export function NativeBridge() {
 
         App.addListener("backButton", ({ canGoBack }) => {
           // 1. Close an open dialog or sheet (they all close on Escape).
-          if (document.querySelector('[aria-modal="true"], [role="dialog"]')) {
+          // (Panels kept on the page while closed, like Roxy, are hidden: they don't count.)
+          if (openDialog()) {
             const esc = { key: "Escape", code: "Escape", bubbles: true, cancelable: true };
             window.dispatchEvent(new KeyboardEvent("keydown", esc));
             document.dispatchEvent(new KeyboardEvent("keydown", esc));
